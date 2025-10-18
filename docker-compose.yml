@@ -1,0 +1,75 @@
+version: '3.8'
+
+services:
+  # MongoDB Database
+  mongodb:
+    image: mongo:7.0
+    container_name: fraud-aml-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_DATABASE: fraud_aml
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - fraud-aml-network
+
+  # Backend API
+  backend:
+    build: ./server
+    container_name: fraud-aml-backend
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      - NODE_ENV=production
+      - MONGODB_URI=mongodb://mongodb:27017/fraud_aml
+      - JWT_SECRET=your_jwt_secret_key_here
+      - JWT_REFRESH_SECRET=your_jwt_refresh_secret_key_here
+      - EXCHANGE_API_KEY=your_exchange_api_key_here
+      - EXCHANGE_API_URL=https://api.exchangerate-api.com/v4/latest
+      - ML_SERVICE_URL=http://ml-service:5001
+    depends_on:
+      - mongodb
+      - ml-service
+    networks:
+      - fraud-aml-network
+
+  # ML Service
+  ml-service:
+    build: ./ml_service
+    container_name: fraud-aml-ml-service
+    restart: unless-stopped
+    ports:
+      - "5001:5001"
+    environment:
+      - FLASK_ENV=production
+      - FLASK_PORT=5001
+      - MODEL_PATH=./models/fraud_model.joblib
+    volumes:
+      - ml_models:/app/models
+    networks:
+      - fraud-aml-network
+
+  # Frontend
+  frontend:
+    build: ./client
+    container_name: fraud-aml-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - VITE_API_URL=http://localhost:5000/api
+    depends_on:
+      - backend
+    networks:
+      - fraud-aml-network
+
+volumes:
+  mongodb_data:
+  ml_models:
+
+networks:
+  fraud-aml-network:
+    driver: bridge
